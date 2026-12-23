@@ -137,12 +137,14 @@ body:not(.empty) header :is(p, small) { display: none; }
 .match.current { outline: 2px solid var(--red); outline-offset: 2px; }
 .preview .mark { background: #000; outline-color: transparent; }
 .preview .mark::after { content: attr(data-label); font-family: sans-serif; line-height: 1; color: #fff; }
-.mark.free:focus-visible { background: var(--red); }
+/* After .preview, to win over it */
+.mark.chosen { outline: 3px solid var(--red); }
+.mark.free:is(:focus-visible, .chosen) { background: var(--red); outline: 0; }
 .preview .match { display: none; }
 
 :has(#text-mode:not(:checked)) #pages {
   cursor: crosshair;
-  touch-action: none;
+  touch-action: pinch-zoom;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -167,6 +169,7 @@ body:not(.empty) header :is(p, small) { display: none; }
   justify-content: space-between;
   background: var(--desk);
   border-top: 1px solid var(--line);
+  box-shadow: 0 env(safe-area-inset-bottom) var(--desk); /* fills the space below, on phones without a home button */
 }
 #tools fieldset { display: flex; padding: 0 .125rem; background: var(--ink); color: var(--desk); } /* like the wordmark */
 #tools :is(button, label) { padding: 0 clamp(.25rem, 2.5vw - .25rem, .5rem); }
@@ -183,7 +186,7 @@ body:not(.empty) header :is(p, small) { display: none; }
   font-size: .9375rem;
 }
 #status:empty { display: none; }
-#redact-selection { align-self: center; margin-bottom: 1rem; padding: 0 1.5rem; min-height: 3rem; }
+.action { align-self: center; margin-bottom: 1rem; padding: 0 1.5rem; min-height: 3rem; }
 
 #find { padding: .5rem; display: flex; flex-direction: column-reverse; gap: .25rem; background: var(--sheet); border-top: 1px solid var(--line); }
 #previous, #next { width: 2.75rem; flex: none; }
@@ -192,7 +195,7 @@ body:not(.empty) header :is(p, small) { display: none; }
 #warning { padding: .25rem .75rem; color: var(--dim); font-size: .8125rem; line-height: 1.4; }
 #warning:empty { display: none; }
 
-@media (max-width: 47.99rem) {
+@media (max-width: 47.99rem), (pointer: coarse) {
   #pages { padding: 0 0 calc(var(--bar) + 5rem + env(safe-area-inset-bottom)); gap: .5rem; }
   header { justify-content: space-between; padding-right: .375rem; }
   .empty #open { width: 100%; min-height: 3.25rem; }
@@ -202,19 +205,15 @@ body:not(.empty) header :is(p, small) { display: none; }
   #tools :is(button, label) { font-size: .875rem; }
 }
 
-/* With more room, one bar at the top */
+/* With a mouse and more room, one bar at the top */
 
-@media (min-width: 48rem) {
+@media (min-width: 48rem) and (pointer: fine) {
   body:not(.empty) header { position: sticky; z-index: 1; top: 0; background: var(--desk); border-bottom: 1px solid var(--line); }
   #dock { display: contents; }
   #tools { position: fixed; z-index: 2; top: env(safe-area-inset-top); right: max(1rem, env(safe-area-inset-right)); min-height: calc(var(--bar) - 1px); gap: .25rem; border: 0; }
-  #tools :is(button, label) { padding: 0 .75rem; }
+  #tools :is(button, label) { min-height: 2.25rem; padding: 0 .75rem; }
   #find { position: fixed; z-index: 2; top: calc(var(--bar) + env(safe-area-inset-top)); right: 0; width: 26rem; padding: .75rem; flex-direction: column; border: 1px solid var(--line); border-width: 0 0 1px 1px; }
-  #status, #redact-selection { position: fixed; z-index: 2; bottom: 1.5rem; left: 50%; translate: -50%; margin: 0; }
-}
-
-@media (min-width: 48rem) and (pointer: fine) {
-  #tools :is(button, label) { min-height: 2.25rem; }
+  #status, .action { position: fixed; z-index: 2; bottom: 1.5rem; left: 50%; translate: -50%; margin: 0; }
 }
 
 /* Dialogs */
@@ -255,4 +254,17 @@ dialog p { margin-top: 1rem; }
 
 @media (max-width: 47.99rem) {
   dialog { margin-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+}
+
+/* Zoomed in with two fingers: see followZoom in app.js */
+
+@media (max-width: 47.99rem), (pointer: coarse) {
+  .zoomed :is(#dock, dialog) {
+    inset: 0 auto auto 0;
+    width: 100vw;
+    max-width: none;
+    margin: 0;
+    transform-origin: 0 0;
+    transform: translate(var(--view-left), var(--view-bottom)) scale(var(--view-scale)) translateY(-100%);
+  }
 }

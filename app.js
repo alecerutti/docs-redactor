@@ -15,6 +15,7 @@ let past = [];
 let matches = []; // same shape as marks
 let pending = []; // the matches not covered by a mark yet
 let current = 0; // index in pending
+let chosen = null; // the mark that was tapped, waiting for Remove mark
 
 function say(message) {
   $("status").textContent = message;
@@ -168,6 +169,19 @@ visualViewport.addEventListener("resize", () => {
   resizing = setTimeout(() => pages.filter((page) => page.isNear).forEach(drawPage), 200);
 });
 
+// Zooming in with two fingers leaves everything fixed outside the view. While it lasts,
+// style.css uses these to keep the tools and the dialogs in sight, at their usual size.
+function followZoom() {
+  const { scale, offsetLeft, offsetTop, height } = visualViewport;
+  const { classList, style } = document.documentElement;
+  classList.toggle("zoomed", scale > 1.01);
+  style.setProperty("--view-left", `${offsetLeft}px`);
+  style.setProperty("--view-bottom", `${offsetTop + height}px`);
+  style.setProperty("--view-scale", 1 / scale);
+}
+visualViewport.addEventListener("resize", followZoom);
+visualViewport.addEventListener("scroll", followZoom);
+
 // Transparent words over the page image, to be selected.
 function addWords(page, { words }) {
   if (page.element.querySelector(".words")) return;
@@ -207,11 +221,17 @@ function makeMark(page, boxes, { width, height }) {
 function setMarks(next) {
   past.push(marks);
   marks = next;
-  paint();
+  choose(null);
 }
 
 function undo() {
   marks = past.pop() ?? marks;
+  choose(null);
+}
+
+function choose(mark) {
+  chosen = mark;
+  $("remove-mark").hidden = !mark;
   paint();
 }
 
@@ -226,7 +246,7 @@ function paint() {
     const label = labels.get(mark);
     for (const box of mark.isFree ? [boundsOf(mark.boxes)] : mark.boxes) {
       const button = document.createElement("button");
-      button.className = "mark";
+      button.className = mark === chosen ? "mark chosen" : "mark";
       button.title = "Click to remove";
       button.ariaLabel = `Remove mark ${label ? `${label} ` : ""}on page ${mark.page + 1}`;
       if (label) {
@@ -235,8 +255,13 @@ function paint() {
       }
       button.onclick = () => {
         if (hasDrawn) return;
-        setMarks(marks.filter((other) => other !== mark));
-        $("undo").focus();
+        if (lastInput === "touch") {
+          // A finger can land on a mark by accident, so a button asks first.
+          getSelection().removeAllRanges();
+          return choose(mark === chosen ? null : mark);
+        }
+        removeMark(mark);
+        $("undo").focus({ preventScroll: true });
       };
       place(button, box, pages[mark.page]);
       if (mark.isFree) cutOut(button, mark.boxes);
@@ -303,7 +328,13 @@ function labelMarks() {
 const letterFor = (index) =>
   (index < 26 ? "" : letterFor(Math.floor(index / 26) - 1)) + String.fromCharCode(65 + index % 26);
 
+const removeMark = (mark) => setMarks(marks.filter((other) => other !== mark));
+
 $("undo").onclick = undo;
+$("remove-mark").onclick = () => removeMark(chosen);
+$("pages").addEventListener("click", ({ target }) => {
+  if (chosen && !target.closest(".mark")) choose(null);
+});
 $("preview").onclick = ({ target }) => {
   target.ariaPressed = $("pages").classList.toggle("preview");
 };
@@ -332,14 +363,14 @@ function redactSelection(event) {
 
 // Browsers select half the page when a drag passes over blank space, so the mouse
 // is followed here, from word to word. Releasing it redacts the selection.
-let isMouse = false;
+let lastInput = ""; // "mouse", "touch", "pen" or "keyboard"
 let anchor = null; // the word where the drag began
 
-addEventListener("pointerdown", (event) => { isMouse = event.pointerType === "mouse"; }, true);
-addEventListener("keydown", () => { isMouse = false; }, true);
+addEventListener("pointerdown", (event) => { lastInput = event.pointerType; }, true);
+addEventListener("keydown", () => { lastInput = "keyboard"; }, true);
 
 $("pages").addEventListener("mousedown", (event) => {
-  if (!isMouse || event.button || !$("text-mode").checked || event.target.closest(".mark")) return;
+  if (lastInput !== "mouse" || event.button || !$("text-mode").checked || event.target.closest(".mark")) return;
   event.preventDefault();
   $("query").blur();
   anchor = wordNear(event);
@@ -380,12 +411,14 @@ function selectWords(from, to) {
 
 // With touch or keyboard the browser selects, and a button does the rest.
 document.addEventListener("selectionchange", () => {
-  $("redact-selection").hidden = isMouse || !selectedMarks().length;
+  const canRedact = lastInput !== "mouse" && selectedMarks().length > 0;
+  $("redact-selection").hidden = !canRedact;
+  if (canRedact && chosen) choose(null);
 });
 $("redact-selection").onclick = redactSelection;
 $("redact-selection").ontouchend = redactSelection; // iOS drops the selection before the click
 
-// ---- Mark an area, as a box or freehand: one finger or the mouse draws, two fingers scroll
+// ---- Mark an area, as a box or freehand: one finger or the mouse draws, two fingers scroll and zoom
 
 const pointers = new Map();
 let drawing = null; // { index, element, start, boxes, isFree }
@@ -402,6 +435,7 @@ const pagePoint = ({ clientX, clientY }, { element, width, height }) => {
 $("pages").addEventListener("pointerdown", (event) => {
   hasDrawn = false;
   if ($("text-mode").checked || event.button) return;
+  if (event.isPrimary) pointers.clear(); // the first finger: any other left here was lost by the browser
   pointers.set(event.pointerId, event);
   drawing?.element.remove();
   drawing = null;
@@ -440,6 +474,12 @@ function drawTo([x, y], { width, height }) {
     drawing.boxes.push([atX - half, atY - half, atX + half, atY + half]);
   }
 }
+
+// touch-action in style.css should be enough, but a browser that scrolls anyway would
+// cancel the drawing.
+$("pages").addEventListener("touchmove", (event) => {
+  if (drawing) event.preventDefault();
+}, { passive: false });
 
 function endDrawing(event) {
   if (!pointers.delete(event.pointerId) || !drawing) return;
