@@ -1,7 +1,7 @@
 // The interface: shows the pages, collects the marks and hands both to the exporter.
 
 import { barBoxes, find, fold, openPdf, PasswordResponses, textOf } from "./read.js";
-import { exportPdf, labelSize } from "./write.js";
+import { exportPdf, exportPhoto, labelSize, photoToPdf } from "./write.js";
 
 const $ = (id) => document.getElementById(id);
 const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -9,7 +9,8 @@ const isTouch = matchMedia("(pointer: coarse)").matches;
 const MAX_SCREEN_PIXELS = 6e6; // per page, to stay within the memory of a phone
 
 let pdf = null;
-let pages = []; // { source, width, height, element }, later also text and drawing
+let photo = null; // the content of the file, if it is a photo and not a PDF
+let pages = []; // { source, width, height, element }, later also text, drawing and isLeftOut
 let marks = []; // { page, boxes, term, isFree }, with the term if it was found by one; replaced and never modified, so that undo can keep the old ones
 let past = [];
 let matches = []; // same shape as marks
@@ -32,7 +33,11 @@ async function openFile(file) {
   say("Opening…");
   let task;
   try {
-    task = openPdf(new Uint8Array(await file.arrayBuffer()));
+    // Told from the content, as the type of a file can be missing.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const isPdf = new TextDecoder().decode(bytes.subarray(0, 1024)).includes("%PDF-");
+    const nextPhoto = isPdf ? null : new Blob([bytes]);
+    task = openPdf(isPdf ? bytes : await photoToPdf(nextPhoto));
     task.onPassword = async (answer, reason) => answer(await askPassword(reason));
     const nextPdf = await task.promise;
     const nextPages = [];
@@ -46,13 +51,13 @@ async function openFile(file) {
     }
     if (turn !== opening) return task.destroy();
     pdf?.loadingTask.destroy();
-    [pdf, pages, marks, past] = [nextPdf, nextPages, nextMarks, []];
+    [pdf, photo, pages, marks, past] = [nextPdf, nextPhoto, nextPages, nextMarks, []];
     showPages();
     say(marks.length ? `${plural(marks.length, "highlight")} found and marked. Review before exporting.` : "");
   } catch (error) {
     task?.destroy();
     if (turn !== opening) return;
-    say(error.name === "PasswordException" ? "" : "This file could not be opened. It may be damaged or not a PDF.");
+    say(error.name === "PasswordException" ? "" : "This file could not be opened. It may be damaged, or not a PDF or a photo.");
   }
 }
 
@@ -70,6 +75,8 @@ function askPassword(reason) {
     };
   });
 }
+
+$("password-cancel").onclick = () => $("password").close();
 
 async function highlights(page, viewport) {
   const annotations = await page.getAnnotations();
@@ -276,7 +283,7 @@ function paint() {
   }
 
   $("undo").disabled = !past.length;
-  $("export").disabled = !marks.length;
+  $("export").disabled = !marks.length && pages.length < 2;
   $("count").value = pending.length ? `${current + 1} of ${pending.length}`
     : matches.length ? "All marked" : $("query").value.trim() ? "No matches" : "";
   for (const id of ["previous", "next", "redact", "redact-all"]) $(id).disabled = !pending.length;
@@ -579,6 +586,84 @@ addEventListener("keydown", (event) => {
   }
 });
 
+// ---- Choose the pages to export
+
+// Sheets are drawn only when scrolled into view, as a document can have hundreds.
+const sheetsInView = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    sheetsInView.unobserve(target);
+    drawSheet(target, Number(target.dataset.index));
+  }
+}, { root: $("sheets") });
+
+function choosePages() {
+  $("sheets").replaceChildren(...pages.map((page, index) => {
+    const label = document.createElement("label");
+    const canvas = document.createElement("canvas");
+    const box = document.createElement("input");
+    canvas.style.aspectRatio = `${page.width} / ${page.height}`;
+    canvas.dataset.index = index;
+    box.type = "checkbox";
+    box.checked = !page.isLeftOut;
+    box.ariaLabel = `Page ${index + 1}`;
+    label.append(canvas, box, index + 1);
+    sheetsInView.observe(canvas);
+    return label;
+  }));
+  countSheets();
+  $("page-choice").returnValue = "";
+  $("page-choice").showModal();
+}
+
+// A small picture of the page as it will come out, with its marks in black.
+async function drawSheet(canvas, index) {
+  const { source, width, height } = pages[index];
+  const scale = canvas.clientWidth * devicePixelRatio / width;
+  canvas.width = Math.ceil(width * scale);
+  canvas.height = Math.ceil(height * scale);
+  try {
+    await source.render({ canvas, viewport: source.getViewport({ scale }) }).promise;
+  } catch {
+    return; // stays blank, and can be chosen by its number
+  }
+  const context = canvas.getContext("2d");
+  for (const [left, top, right, bottom] of marks.filter(({ page }) => page === index).flatMap(({ boxes }) => boxes)) {
+    context.fillRect(left * scale, top * scale, (right - left) * scale, (bottom - top) * scale);
+  }
+  source.cleanup();
+}
+
+const sheetBoxes = () => [...$("sheets").querySelectorAll("input")];
+
+function countSheets() {
+  const count = sheetBoxes().filter(({ checked }) => checked).length;
+  $("toggle-sheets").textContent = count ? "Select none" : "Select all";
+  $("export-pages").textContent = `Export ${plural(count, "page")}`;
+  $("export-pages").disabled = !count || (count === pages.length && !marks.length); // nothing would be removed
+}
+
+$("sheets").onchange = countSheets;
+$("toggle-sheets").onclick = () => {
+  const isEmpty = !sheetBoxes().some(({ checked }) => checked);
+  for (const box of sheetBoxes()) box.checked = isEmpty;
+  countSheets();
+};
+$("page-choice-cancel").onclick = () => $("page-choice").close();
+$("page-choice").onclose = ({ target }) => {
+  if (target.returnValue) {
+    for (const [index, { checked }] of sheetBoxes().entries()) {
+      pages[index].isLeftOut = !checked;
+      pages[index].element.classList.toggle("left-out", !checked);
+    }
+    exportPages();
+  }
+  sheetsInView.disconnect();
+  $("sheets").replaceChildren();
+};
+
+$("export").onclick = () => pages.length > 1 ? choosePages() : exportPages();
+
 // ---- Export
 
 function showProgress(fraction, label) {
@@ -588,24 +673,36 @@ function showProgress(fraction, label) {
   $("progress").ariaValueText = label;
 }
 
-$("export").onclick = async () => {
+function exportKept(signal) {
+  const kept = pages.filter(({ isLeftOut }) => !isLeftOut);
+  const labels = labelMarks();
+  const labelled = marks.filter(({ page }) => !pages[page].isLeftOut)
+    .map((mark) => ({ page: kept.indexOf(pages[mark.page]), boxes: mark.boxes, label: labels.get(mark) }));
+  return exportPdf(kept, labelled, (index) =>
+    showProgress(index / kept.length, index < kept.length ? `Page ${index + 1} of ${kept.length}` : "Checking the result"),
+  signal);
+}
+
+async function exportPages() {
   const controller = new AbortController();
   const save = $("save");
   URL.revokeObjectURL(save.href);
   save.hidden = true;
   $("output-close").textContent = "Cancel";
   $("report").textContent = "";
+  showProgress(0, "Exporting");
   $("output").onclose = () => controller.abort();
   $("output").showModal();
   try {
-    const labels = labelMarks();
-    const labelled = marks.map((mark) => ({ page: mark.page, boxes: mark.boxes, label: labels.get(mark) }));
-    const result = await exportPdf(pages, labelled, (index) =>
-      showProgress(index / pages.length, index < pages.length ? `Page ${index + 1} of ${pages.length}` : "Checking the result"),
-    controller.signal);
-    const file = new File([result], "redacted.pdf", { type: result.type });
+    const result = photo ? await exportPhoto(photo, marks, controller.signal) : await exportKept(controller.signal);
+    const file = new File([result], `redacted.${result.type.split("/")[1].replace("jpeg", "jpg")}`, { type: result.type });
     showProgress(1, file.name);
-    $("report").textContent = `${plural(pages.length, "page")}, ${(file.size / 1e6).toFixed(1)} MB. Marked content is gone. The text you can still see can be searched and copied. Read through the file before you share it.`;
+    const count = pages.filter(({ isLeftOut }) => !isLeftOut).length;
+    const hasText = !photo && pages.some(({ isLeftOut, text }) => !isLeftOut && text.words.length);
+    $("report").textContent = (photo ? "" : `${count < pages.length ? `${count} of ` : ""}${plural(pages.length, "page")}, `) +
+      `${(file.size / 1e6).toFixed(1)} MB. Marked content is gone. ` +
+      `${hasText ? "The text you can still see can be searched and copied. " : ""}Read through the file before you share it.`;
+    save.download = file.name;
     save.href = URL.createObjectURL(file);
     save.hidden = false;
     save.focus();
@@ -618,7 +715,7 @@ $("export").onclick = async () => {
     $("report").textContent = `${error.message}. No file was made.`;
   }
   $("output-close").textContent = "Close";
-};
+}
 
 async function share(event, file) {
   event.preventDefault();

@@ -1,7 +1,7 @@
 {
-  "name": "pdf-redactor",
+  "name": "docs redactor",
   "short_name": "Redactor",
-  "description": "Permanently remove text and images from a PDF, entirely in your browser.",
+  "description": "Permanently remove text and images from a PDF or a photo, entirely in your browser.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#e6e6e6",

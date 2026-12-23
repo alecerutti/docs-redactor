@@ -7,8 +7,8 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#e6e6e6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Permanently remove text and images from a PDF, entirely in your browser.">
-  <title>pdf-redactor</title>
+  <meta name="description" content="Permanently remove text and images from a PDF or a photo, entirely in your browser.">
+  <title>docs redactor</title>
   <link rel="icon" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -17,11 +17,11 @@
 </head>
 <body class="empty">
   <header>
-    <h1>pdf <span>redactor</span></h1>
-    <p>Black out text and images in a PDF. The file never leaves this device.</p>
-    <button id="open">Open PDF</button>
+    <h1>docs <span>redactor</span></h1>
+    <p>Black out text and images in a PDF or a photo. The file never leaves this device.</p>
+    <button id="open">Open file</button>
     <small>or drop it here</small>
-    <input id="file" type="file" accept="application/pdf,.pdf" autocomplete="off" hidden>
+    <input id="file" type="file" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp" autocomplete="off" hidden>
   </header>
 
   <main id="pages" aria-label="Document"></main>
@@ -69,12 +69,26 @@
     </form>
   </dialog>
 
+  <dialog id="page-choice" aria-labelledby="page-choice-label">
+    <form method="dialog">
+      <div class="row">
+        <h2 id="page-choice-label">Pages to export</h2>
+        <button type="button" id="toggle-sheets"></button>
+      </div>
+      <div id="sheets"></div>
+      <div class="row">
+        <button type="button" id="page-choice-cancel">Cancel</button>
+        <button id="export-pages" class="primary" value="export" autofocus></button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="output" aria-labelledby="progress">
     <div id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"></div>
     <p id="report" role="status"></p>
     <form method="dialog" class="row">
       <button id="output-close">Cancel</button>
-      <a id="save" class="primary" download="redacted.pdf" hidden>Save</a>
+      <a id="save" class="primary" download hidden>Save</a>
     </form>
   </dialog>
 </body>

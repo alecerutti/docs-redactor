@@ -1,6 +1,6 @@
 // Keeps a copy of the app for offline use. The network always comes first.
 
-const CACHE = "pdf-redactor";
+const CACHE = "docs-redactor";
 const PDFJS = "vendor/pdfjs-6.5.438/";
 const APP = ["./", "style.css", "app.js", "read.js", "keep.js", "write.js", "manifest.webmanifest", "icon.png"];
 

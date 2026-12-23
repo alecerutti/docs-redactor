@@ -1,23 +1,25 @@
-# pdf-redactor
+# docs redactor
 
-A small web app to permanently remove text and images from a PDF, right in your browser. The file never leaves your device.
+A small web app to permanently remove text and images from a PDF or a photo, right in your browser. The file never leaves your device.
 
-**[Open the app](https://alecerutti.github.io/pdf-redactor/)**
+**[Open the app](https://alecerutti.github.io/docs-redactor/)**
 
 ![A letter with names marked for redaction and the Find panel open](screenshot.png)
 
 - **Mark:** select text, draw a box or a freehand line, or search for a word and mark every match. Highlights and underlines already in the PDF become marks too.
 - **Review:** click a mark to remove it, and preview the result in black.
-- **Export:** download the redacted PDF.
+- **Export:** choose the pages to keep and download the redacted file.
 
 ## How redaction works
 
-The app doesn't edit your original PDF. It builds a new one.
+The app doesn't edit your original file. It builds a new one.
 
 1. **Convert:** each page becomes an image at about 200 dpi.
 2. **Redact:** marked areas are replaced with solid black, plus a small margin. Nothing is left underneath.
 3. **Rebuild:** the new PDF contains only those images, plus the words you can still see as searchable text. Marked words become `[redacted]`, or a letter such as `[A]` if you marked them with Find. Hidden text, metadata, annotations, forms, links and attachments are not copied.
 4. **Check:** the new file is reopened and verified. If the page count is wrong or it holds any text it shouldn't, you don't get the file.
+
+Photos stay photos: marks are burned into a new PNG if you opened a PNG, or a new JPEG if you opened a JPEG or WebP. Metadata, such as where the photo was taken, is not copied.
 
 ## Limits
 

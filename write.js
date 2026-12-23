@@ -1,4 +1,5 @@
 // Writing: turns pages into images, burns the marks in and builds a new PDF around them.
+// Photos stay photos.
 
 import { wordsToKeep } from "./keep.js";
 import { openPdf, OPS, readText, textOf } from "./read.js";
@@ -25,6 +26,62 @@ export async function exportPdf(pages, marks, onProgress, signal) {
   await verify(pdf, results);
   signal.throwIfAborted();
   return pdf;
+}
+
+// A photo is shown as a PDF of one page, to be marked like any other. At the size chosen
+// here, a pixel of the photo is a pixel at the full resolution of an export.
+export async function photoToPdf(photo) {
+  const canvas = await drawPhoto(photo);
+  const { width, height } = canvas;
+  const jpeg = await encode(canvas, "image/jpeg", 0.95);
+  const pdf = buildPdf([{ width: width * 72 / DPI, height: height * 72 / DPI, pixelWidth: width, pixelHeight: height, jpeg, words: [] }]);
+  return new Uint8Array(await pdf.arrayBuffer());
+}
+
+// Burns the marks into the photo itself. Only its pixels are taken, so the place and time
+// it may hold are left behind. PNG stays PNG, anything else becomes JPEG.
+export async function exportPhoto(photo, marks, signal) {
+  const isPng = (await photo.slice(0, 8).text()).includes("PNG");
+  const canvas = await drawPhoto(photo);
+  burnMarks(canvas.getContext("2d"), marks, DPI / 72);
+  const result = await encode(canvas, isPng ? "image/png" : "image/jpeg", 0.9);
+
+  // Opened again as any viewer would, it must have the same size and be black under the marks.
+  const { width, height } = canvas;
+  const check = await drawPhoto(result);
+  const context = check.getContext("2d");
+  const isBlack = (box) => {
+    const [left, top, right, bottom] = toPixels(box, DPI / 72);
+    const { data } = context.getImageData(left, top, right - left, bottom - top);
+    let light = 0;
+    for (let i = 0; i < data.length; i += 4) light += Math.max(data[i], data[i + 1], data[i + 2]);
+    return light / (data.length / 4) < 32; // on average, as JPEG blurs the edges
+  };
+  if (check.width !== width || check.height !== height || !marks.every(({ boxes }) => boxes.every(isBlack))) {
+    throw new Error("The new file did not pass the check");
+  }
+  signal.throwIfAborted();
+  return result;
+}
+
+async function drawPhoto(photo) {
+  const bitmap = await createImageBitmap(photo);
+  const scale = Math.min(1, Math.sqrt(MAX_PIXELS / (bitmap.width * bitmap.height)));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.floor(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.floor(bitmap.height * scale));
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  context.fillStyle = "#fff"; // behind transparent images
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas;
+}
+
+async function encode(canvas, type, quality) {
+  const image = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+  if (!image) throw new Error("The image could not be encoded");
+  return image;
 }
 
 // Mobile browsers fail in different ways when memory runs out, so any failure
@@ -60,14 +117,7 @@ async function burn(page, marks, canvas, dpi) {
     await draw();
   }
 
-  context.fillStyle = "#000";
-  for (const box of marks.flatMap(({ boxes }) => boxes)) {
-    const [left, top] = [Math.floor(box[0] * scale), Math.floor(box[1] * scale)];
-    const [right, bottom] = [Math.ceil(box[2] * scale), Math.ceil(box[3] * scale)];
-    context.fillRect(left, top, right - left, bottom - top);
-    const [red, green, blue] = context.getImageData((left + right) >> 1, (top + bottom) >> 1, 1, 1).data;
-    if (Math.max(red, green, blue) > 8) throw new Error("A mark was not burned in"); // Brave shifts colours a little
-  }
+  burnMarks(context, marks, scale);
   context.fillStyle = "#fff";
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -77,9 +127,21 @@ async function burn(page, marks, canvas, dpi) {
       context.fillText(label, (box[0] + box[2]) / 2 * scale, (box[1] + box[3]) / 2 * scale);
     }
   }
-  const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-  if (!jpeg) throw new Error("The page image could not be encoded");
+  const jpeg = await encode(canvas, "image/jpeg", 0.85);
   return { words, jpeg, pixelWidth: canvas.width, pixelHeight: canvas.height };
+}
+
+const toPixels = ([left, top, right, bottom], scale) =>
+  [Math.floor(left * scale), Math.floor(top * scale), Math.ceil(right * scale), Math.ceil(bottom * scale)];
+
+function burnMarks(context, marks, scale) {
+  context.fillStyle = "#000";
+  for (const box of marks.flatMap(({ boxes }) => boxes)) {
+    const [left, top, right, bottom] = toPixels(box, scale);
+    context.fillRect(left, top, right - left, bottom - top);
+    const [red, green, blue] = context.getImageData((left + right) >> 1, (top + bottom) >> 1, 1, 1).data;
+    if (Math.max(red, green, blue) > 8) throw new Error("A mark was not burned in"); // Brave shifts colours a little
+  }
 }
 
 // The font size, in points, at which a label fits in a box.

@@ -90,7 +90,7 @@ body:not(.empty) header :is(p, small) { display: none; }
   justify-content: center;
   gap: 1.5rem;
 }
-.empty h1 { font-size: min(2.75rem, 12vw); }
+.empty h1 { font-size: min(2.75rem, 11vw); }
 .empty header p { font-size: 1.125rem; text-wrap: pretty; }
 .empty #open { padding: 0 1.5rem; }
 .empty small { color: var(--dim); }
@@ -140,7 +140,8 @@ body:not(.empty) header :is(p, small) { display: none; }
 /* After .preview, to win over it */
 .mark.chosen { outline: 3px solid var(--red); }
 .mark.free:is(:focus-visible, .chosen) { background: var(--red); outline: 0; }
-.preview .match { display: none; }
+.preview :is(.match, .left-out) { display: none; }
+.left-out { opacity: .3; }
 
 :has(#text-mode:not(:checked)) #pages {
   cursor: crosshair;
@@ -227,10 +228,25 @@ dialog {
   background: var(--sheet);
 }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
-dialog label { display: block; margin-bottom: .75rem; font: 600 1.25rem/1.3 var(--serif); }
+dialog h2, #password-label { font: 600 1.25rem/1.3 var(--serif); }
+#password-label { display: block; margin-bottom: .75rem; }
 dialog .row { margin-top: 1.5rem; justify-content: flex-end; }
 dialog p { margin-top: 1rem; }
 #password-error:empty, #report:empty { display: none; }
+
+#page-choice .row:first-child { margin: 0 -.75rem .5rem 0; justify-content: space-between; }
+#sheets {
+  max-height: 40dvh;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr));
+  align-items: end;
+  gap: 1rem .75rem;
+}
+#sheets label { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .375rem; font-size: .875rem; cursor: pointer; }
+#sheets canvas { width: 100%; background: #fff; }
+#sheets canvas:has(+ :not(:checked)) { opacity: .3; }
+#sheets input { accent-color: var(--ink); }
 
 /* Export redacts its own progress: a black bar inverts the words it passes over. */
 #progress {
