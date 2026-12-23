@@ -1,0 +1,10 @@
+{
+  "name": "pdf-redactor",
+  "short_name": "Redactor",
+  "description": "Permanently remove text and images from a PDF, entirely in your browser.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#e6e6e6",
+  "theme_color": "#e6e6e6",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

@@ -1,0 +1,258 @@
+/* Ink, paper and one red pencil. The black bar is the only ornament. */
+
+:root {
+  --desk: #e6e6e6;
+  --sheet: #f7f7f7;
+  --ink: #111;
+  --dim: #595959;
+  --line: #c4c4c4;
+  --red: #c8201a; /* marks and matches, always on white paper */
+  --bar: 3.25rem;
+  --serif: ui-serif, "New York", Charter, "Iowan Old Style", Georgia, serif;
+  font: 1rem/1.5 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--desk);
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #1a1a1a;
+    --sheet: #262626;
+    --ink: #f0f0f0;
+    --dim: #a8a8a8;
+    --line: #444;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+/* Controls */
+
+button, .primary, input, fieldset { font: inherit; font-size: .9375rem; color: inherit; border: 0; border-radius: 0; }
+button, .primary, #tools label {
+  min-height: 2.75rem;
+  padding: 0 .75rem;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button:disabled { color: var(--dim); opacity: .6; cursor: default; }
+.primary, .empty #open { background: var(--ink); color: var(--desk); }
+.primary:disabled { background: none; }
+:focus-visible, label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) {
+  button:not(.primary, .mark):enabled:hover { text-decoration: underline; text-underline-offset: .3em; }
+}
+
+input:is([type="search"], [type="password"]) {
+  width: 100%;
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 .75rem;
+  font-size: 1rem; /* anything smaller makes iOS zoom in */
+  background: var(--desk);
+  border: 1px solid var(--line);
+  appearance: none;
+}
+.row { display: flex; align-items: center; gap: .25rem; }
+
+/* Wordmark and header */
+
+h1 { font: 600 1.25rem/1 var(--serif); letter-spacing: -.01em; white-space: nowrap; }
+h1 span { padding: .1em .3em .18em; background: var(--ink); color: var(--desk); }
+
+header {
+  height: calc(var(--bar) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+body:not(.empty) header :is(p, small) { display: none; }
+
+.empty header {
+  height: auto;
+  min-height: 100dvh;
+  max-width: 30rem;
+  margin: auto;
+  padding: 1.5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1.5rem;
+}
+.empty h1 { font-size: min(2.75rem, 12vw); }
+.empty header p { font-size: 1.125rem; text-wrap: pretty; }
+.empty #open { padding: 0 1.5rem; }
+.empty small { color: var(--dim); }
+.empty :is(#tools, #find) { display: none; }
+.dropping { outline: 4px solid var(--ink); outline-offset: -4px; }
+.dropping.empty { min-height: 100dvh; }
+
+/* Document */
+
+#pages {
+  max-width: 54rem;
+  margin: auto;
+  padding: 1rem;
+  display: grid;
+  gap: 1rem;
+}
+.empty #pages { display: none; }
+
+.page {
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  container-type: inline-size;
+}
+.page canvas { display: block; width: 100%; height: 100%; }
+
+.words { position: absolute; inset: 0; }
+.words span {
+  position: absolute;
+  font-family: sans-serif;
+  line-height: 1;
+  white-space: pre;
+  color: transparent;
+  transform-origin: 0 0;
+  cursor: text;
+}
+.words ::selection { background: rgb(200 32 26 / .3); }
+
+.mark, .draft, .match { position: absolute; min-height: 0; padding: 0; }
+.mark, .draft { background: rgb(200 32 26 / .18); outline: 1.5px solid var(--red); outline-offset: -1.5px; }
+.mark:focus-visible { outline: 3px solid #111; }
+.free { background: rgb(200 32 26 / .45); outline: 0; }
+.match { border-bottom: 2px solid var(--red); pointer-events: none; }
+.match.current { outline: 2px solid var(--red); outline-offset: 2px; }
+.preview .mark { background: #000; outline-color: transparent; }
+.preview .mark::after { content: attr(data-label); font-family: sans-serif; line-height: 1; color: #fff; }
+.mark.free:focus-visible { background: var(--red); }
+.preview .match { display: none; }
+
+:has(#text-mode:not(:checked)) #pages {
+  cursor: crosshair;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+:has(#text-mode:not(:checked)) .words { pointer-events: none; }
+
+/* Tools: at the bottom on phones, within thumb reach */
+
+#dock {
+  position: fixed;
+  z-index: 1;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#tools {
+  min-height: var(--bar);
+  padding: 0 .375rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--desk);
+  border-top: 1px solid var(--line);
+}
+#tools fieldset { display: flex; padding: 0 .125rem; background: var(--ink); color: var(--desk); } /* like the wordmark */
+#tools :is(button, label) { padding: 0 clamp(.25rem, 2.5vw - .25rem, .5rem); }
+#tools label:has(:focus-visible) { outline-color: var(--desk); outline-offset: -5px; }
+#tools :is(label:has(:checked), [aria-pressed="true"], [aria-expanded="true"]) { text-decoration: underline 3px; text-underline-offset: .4em; }
+#tools input { position: absolute; opacity: 0; pointer-events: none; }
+
+#status {
+  align-self: center;
+  margin: 0 1rem 1rem;
+  padding: .5rem .875rem;
+  background: var(--ink);
+  color: var(--desk);
+  font-size: .9375rem;
+}
+#status:empty { display: none; }
+#redact-selection { align-self: center; margin-bottom: 1rem; padding: 0 1.5rem; min-height: 3rem; }
+
+#find { padding: .5rem; display: flex; flex-direction: column-reverse; gap: .25rem; background: var(--sheet); border-top: 1px solid var(--line); }
+#previous, #next { width: 2.75rem; flex: none; }
+#close-find { margin-left: auto; }
+#count { flex: none; min-width: 5.5rem; text-align: center; color: var(--dim); font-size: .875rem; font-variant-numeric: tabular-nums; }
+#warning { padding: .25rem .75rem; color: var(--dim); font-size: .8125rem; line-height: 1.4; }
+#warning:empty { display: none; }
+
+@media (max-width: 47.99rem) {
+  #pages { padding: 0 0 calc(var(--bar) + 5rem + env(safe-area-inset-bottom)); gap: .5rem; }
+  header { justify-content: space-between; padding-right: .375rem; }
+  .empty #open { width: 100%; min-height: 3.25rem; }
+  .empty small { display: none; }
+}
+@media (max-width: 25rem) {
+  #tools :is(button, label) { font-size: .875rem; }
+}
+
+/* With more room, one bar at the top */
+
+@media (min-width: 48rem) {
+  body:not(.empty) header { position: sticky; z-index: 1; top: 0; background: var(--desk); border-bottom: 1px solid var(--line); }
+  #dock { display: contents; }
+  #tools { position: fixed; z-index: 2; top: env(safe-area-inset-top); right: max(1rem, env(safe-area-inset-right)); min-height: calc(var(--bar) - 1px); gap: .25rem; border: 0; }
+  #tools :is(button, label) { padding: 0 .75rem; }
+  #find { position: fixed; z-index: 2; top: calc(var(--bar) + env(safe-area-inset-top)); right: 0; width: 26rem; padding: .75rem; flex-direction: column; border: 1px solid var(--line); border-width: 0 0 1px 1px; }
+  #status, #redact-selection { position: fixed; z-index: 2; bottom: 1.5rem; left: 50%; translate: -50%; margin: 0; }
+}
+
+@media (min-width: 48rem) and (pointer: fine) {
+  #tools :is(button, label) { min-height: 2.25rem; }
+}
+
+/* Dialogs */
+
+dialog {
+  width: min(26rem, 100vw - 2rem);
+  margin: auto;
+  padding: 1.5rem;
+  border: 0;
+  color: inherit;
+  background: var(--sheet);
+}
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog label { display: block; margin-bottom: .75rem; font: 600 1.25rem/1.3 var(--serif); }
+dialog .row { margin-top: 1.5rem; justify-content: flex-end; }
+dialog p { margin-top: 1rem; }
+#password-error:empty, #report:empty { display: none; }
+
+/* Export redacts its own progress: a black bar inverts the words it passes over. */
+#progress {
+  position: relative;
+  isolation: isolate;
+  padding: .5rem .75rem .625rem;
+  font: 600 1.25rem/1.3 var(--serif);
+  font-variant-numeric: tabular-nums;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--line);
+}
+#progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  mix-blend-mode: difference;
+  transform: scaleX(var(--done, 0));
+  transform-origin: left;
+}
+
+@media (max-width: 47.99rem) {
+  dialog { margin-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+}
